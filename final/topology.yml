@@ -1,0 +1,181 @@
+# ============================================================
+#  netlab topology: AI Infrastructure + Security Perimeter Lab
+#  Docker / containerlab ONLY — no KVM, no libvirt required
+#
+#  ASAv → replaced by VyOS (BGP + NAT + stateful firewall)
+#  Works identically on Ubuntu 22.04 and macOS (Docker Desktop)
+# ============================================================
+
+name: ai-sec-lab
+
+# ------------------------------------------------------------------
+# Global defaults — everything runs in containerlab (Docker)
+# ------------------------------------------------------------------
+defaults:
+  device: eos
+  provider: clab               # single provider for all nodes
+
+  devices:
+    eos:
+      clab:
+        image: ceos:4.32.2F    # docker images | grep ceos
+    vyos:
+      clab:
+        image: vyos/vyos:1.3-epa2
+    linux:
+      clab:
+        image: ghcr.io/hellt/network-multitool
+
+# ------------------------------------------------------------------
+# Addressing
+# ------------------------------------------------------------------
+addressing:
+  loopback:
+    ipv4: 192.168.0.0/24
+    prefix: 32
+  p2p:
+    ipv4: 10.1.0.0/16
+    prefix: 30
+  lan:
+    ipv4: 172.20.0.0/16
+    prefix: 24
+  mgmt:
+    ipv4: 192.168.100.0/24
+    prefix: 24
+    start: 100
+
+# ------------------------------------------------------------------
+# Routing modules
+# ------------------------------------------------------------------
+module: [ospf, bgp]
+
+bgp:
+  as: 65000
+  next_hop_self: true
+
+ospf:
+  area: 0.0.0.0
+
+# ------------------------------------------------------------------
+# Nodes
+# ------------------------------------------------------------------
+nodes:
+
+  # ── Perimeter Firewall (VyOS — Docker-native ASAv replacement) ──
+  # VyOS provides stateful firewall, BGP, NAT, and zone policies.
+  # Runs as a privileged container in containerlab.
+  fw1:
+    device: vyos
+    module: [bgp]
+    bgp:
+      as: 65100                 # eBGP — separate AS from spine fabric
+    config: [vyos-fw]           # zone policy + NAT config snippet
+
+  # ── Spine Layer ─────────────────────────────────────────────────
+  spine1:
+    device: eos
+    id: 1
+    module: [ospf, bgp]
+    bgp:
+      rr: true                  # spine1 = iBGP route reflector
+    config: [eos-base]
+
+  spine2:
+    device: eos
+    id: 2
+    module: [ospf, bgp]
+    config: [eos-base]
+
+  # ── Leaf Layer ───────────────────────────────────────────────────
+  leaf1:
+    device: eos
+    id: 11
+    module: [ospf, bgp]
+    config: [eos-base]
+
+  leaf2:
+    device: eos
+    id: 12
+    module: [ospf, bgp]
+    config: [eos-base]
+
+  # ── Hosts ────────────────────────────────────────────────────────
+  compute1:
+    device: linux
+    module: []
+
+  storage1:
+    device: linux
+    module: []
+
+# ------------------------------------------------------------------
+# Links
+# ------------------------------------------------------------------
+links:
+
+  # WAN edge: VyOS fw1 → spine1 (eBGP)
+  - fw1:
+      ifname: eth1
+    spine1:
+      ifname: Ethernet1
+    prefix: 10.1.0.0/30
+    type: p2p
+    name: wan-edge
+
+  # Spine-to-spine (OSPF + iBGP)
+  - spine1:
+      ifname: Ethernet2
+    spine2:
+      ifname: Ethernet2
+    prefix: 10.1.0.4/30
+    type: p2p
+    name: spine-spine
+
+  # Spine1 downlinks
+  - spine1:
+      ifname: Ethernet3
+    leaf1:
+      ifname: Ethernet1
+    prefix: 10.1.1.0/30
+    type: p2p
+    name: s1-l1
+
+  - spine1:
+      ifname: Ethernet4
+    leaf2:
+      ifname: Ethernet1
+    prefix: 10.1.1.4/30
+    type: p2p
+    name: s1-l2
+
+  # Spine2 downlinks
+  - spine2:
+      ifname: Ethernet3
+    leaf1:
+      ifname: Ethernet2
+    prefix: 10.1.2.0/30
+    type: p2p
+    name: s2-l1
+
+  - spine2:
+      ifname: Ethernet4
+    leaf2:
+      ifname: Ethernet2
+    prefix: 10.1.2.4/30
+    type: p2p
+    name: s2-l2
+
+  # Host access segments
+  - leaf1:
+      ifname: Ethernet5
+    compute1:
+    prefix: 172.20.10.0/24
+    type: lan
+    name: compute-segment
+
+  - leaf2:
+      ifname: Ethernet5
+    storage1:
+    prefix: 172.20.20.0/24
+    type: lan
+    name: storage-segment

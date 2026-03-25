@@ -1,0 +1,33 @@
+# VyOS zone-based firewall + NAT + BGP config
+# Rendered by netlab onto fw1
+
+# ── Firewall rule sets ───────────────────────────────────────────
+set firewall name OUTSIDE-IN default-action 'drop'
+set firewall name OUTSIDE-IN rule 10 action 'accept'
+set firewall name OUTSIDE-IN rule 10 state established 'enable'
+set firewall name OUTSIDE-IN rule 10 state related 'enable'
+set firewall name OUTSIDE-IN rule 20 action 'accept'
+set firewall name OUTSIDE-IN rule 20 protocol 'icmp'
+
+set firewall name INSIDE-OUT default-action 'accept'
+set firewall name INSIDE-OUT rule 10 action 'drop'
+set firewall name INSIDE-OUT rule 10 source address '0.0.0.0/0'
+set firewall name INSIDE-OUT rule 10 destination address '10.0.0.0/8'
+set firewall name INSIDE-OUT rule 10 destination address '!172.20.0.0/16'
+
+# ── Zone policy ──────────────────────────────────────────────────
+set zone-policy zone OUTSIDE interface 'eth0'
+set zone-policy zone INSIDE  interface 'eth1'
+set zone-policy zone OUTSIDE from INSIDE firewall name 'INSIDE-OUT'
+set zone-policy zone INSIDE  from OUTSIDE firewall name 'OUTSIDE-IN'
+
+# ── NAT masquerade for internal subnets ─────────────────────────
+set nat source rule 100 outbound-interface 'eth0'
+set nat source rule 100 source address '172.20.0.0/16'
+set nat source rule 100 translation address 'masquerade'
+set nat source rule 110 outbound-interface 'eth0'
+set nat source rule 110 source address '10.1.0.0/16'
+set nat source rule 110 translation address 'masquerade'
+
+# ── Static default toward simulated WAN ─────────────────────────
+set protocols static route 0.0.0.0/0 next-hop 10.1.0.1

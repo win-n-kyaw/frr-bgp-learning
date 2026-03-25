@@ -1,0 +1,24 @@
+service routing protocols model multi-agent
+!
+ip routing
+!
+management api http-commands
+   protocol https
+   no shutdown
+!
+management api gnmi
+   transport grpc default
+!
+router bgp {{ bgp.as }}
+   router-id {{ loopback.ipv4 | ipaddr('address') }}
+   bgp log-neighbor-changes
+   maximum-paths 4 ecmp 4
+!
+router ospf 1
+   router-id {{ loopback.ipv4 | ipaddr('address') }}
+   passive-interface default
+{% for intf in interfaces if intf.ospf is defined %}
+   no passive-interface {{ intf.ifname }}
+{% endfor %}
+   max-lsa 12000
+   log-adjacency-changes detail

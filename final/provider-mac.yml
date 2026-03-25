@@ -1,0 +1,20 @@
+# ============================================================
+#  provider-mac.yml  —  macOS override for topology.yml
+#
+#  macOS has no native KVM, so ASAv (libvirt) cannot run.
+#  This file replaces fw1 with a VyOS container that mimics
+#  the firewall role (BGP, ACLs, NAT) using clab only.
+#
+#  Usage:
+#    netlab up topology.yml -x provider-mac.yml
+# ============================================================
+
+nodes:
+  fw1:
+    device: vyos              # ← swaps ASAv for VyOS in clab
+    provider: clab
+    module: [bgp, ospf]
+    bgp:
+      as: 65100
+    # VyOS supports containerlab natively; close functional parity
+    # with ASAv for BGP/NAT/firewall policy simulation
